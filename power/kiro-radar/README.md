@@ -35,6 +35,8 @@ O copia el contenido de `mcp.json` a tu `.kiro/settings/mcp.json`:
 }
 ```
 
+**Power instalable:** `power/kiro-radar/` — incluye el servidor MCP, la skill `kiro-radar-coach` y documentación. Instálalo desde Kiro → Settings → Powers → Install local Power.
+
 ## Requisitos
 
 - Node.js 22 o superior
@@ -84,7 +86,7 @@ Enseña a Kiro cómo interpretar los resultados y guiar la mejora:
 | `hooks` | 10 | 4+ triggers, 2+ bloqueantes con action |
 | `skills` | 10 | 3+ SKILL.md con scripts/ o assets/ |
 | `mcp` | 10 | 1+ servidor en `.kiro/settings/mcp.json`, sin secretos literales |
-| `powers` | 10 | README.md + package.json + 3+ archivos |
+| `powers` | 10 | plugin.json oficial con $schema, author como objeto, 3+ keywords + skills/ o mcp.json |
 | `agents` | 10 | 3+ agentes con tools sin * y permissions.rules |
 | `workflows` | 10 | Workflow con nodos repeat y parallel |
 | `protection` | 10 | .kiroignore + 2+ hooks bloqueantes + agente con rules |

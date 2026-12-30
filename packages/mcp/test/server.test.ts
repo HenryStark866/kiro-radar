@@ -2,7 +2,7 @@
 // Tests del servidor MCP de Kiro Radar usando node:test.
 // Lanza el servidor como proceso hijo y se comunica por stdio (JSON-RPC 2.0).
 
-import { describe, it, before, after } from "node:test";
+import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -26,76 +26,58 @@ interface JsonRpcMessage {
 }
 
 /**
- * Lanza el servidor MCP y devuelve funciones send/receive/close.
+ * Lanza el servidor, envía input, cierra stdin y espera el cierre.
+ * Acumula todo stdout en una cadena y lo separa en líneas al terminar.
  */
-function launchServer(): {
-  send: (msg: JsonRpcMessage) => void;
-  receive: () => Promise<JsonRpcMessage>;
-  close: () => void;
-} {
-  const proc: ChildProcessWithoutNullStreams = spawn(process.execPath, [SERVER_MJS], {
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+function runToEnd(input: string): Promise<{ responses: JsonRpcMessage[]; code: number | null }> {
+  return new Promise<{ responses: JsonRpcMessage[]; code: number | null }>((resolve, reject) => {
+    const TIMEOUT_KILL_MS = 15000;
 
-  let lineBuffer = "";
-  const pending: Array<(line: string) => void> = [];
-  const received: string[] = [];
-
-  proc.stdout.setEncoding("utf8");
-  proc.stdout.on("data", (chunk: string) => {
-    lineBuffer += chunk;
-    const lines = lineBuffer.split("\n");
-    lineBuffer = lines.pop() ?? "";
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      if (pending.length > 0) {
-        (pending.shift()!)(trimmed);
-      } else {
-        received.push(trimmed);
-      }
-    }
-  });
-
-  proc.stderr.setEncoding("utf8");
-  proc.stderr.on("data", (_chunk: string) => {
-    // logs internos del servidor — ignorar en tests
-  });
-
-  function send(msg: JsonRpcMessage): void {
-    proc.stdin.write(JSON.stringify(msg) + "\n");
-  }
-
-  function receive(): Promise<JsonRpcMessage> {
-    return new Promise((resolve, reject) => {
-      const TIMEOUT_MS = 8000;
-      const timer = setTimeout(() => {
-        reject(new Error("Timeout esperando respuesta del servidor MCP"));
-      }, TIMEOUT_MS);
-
-      if (received.length > 0) {
-        clearTimeout(timer);
-        resolve(JSON.parse(received.shift()!) as JsonRpcMessage);
-        return;
-      }
-
-      pending.push((line) => {
-        clearTimeout(timer);
-        try {
-          resolve(JSON.parse(line) as JsonRpcMessage);
-        } catch (e) {
-          reject(new Error(`JSON inválido del servidor: ${line}`));
-        }
-      });
+    const proc: ChildProcessWithoutNullStreams = spawn(process.execPath, [SERVER_MJS], {
+      stdio: ["pipe", "pipe", "pipe"],
     });
-  }
 
-  function close(): void {
+    let stdoutBuffer = "";
+    const responses: JsonRpcMessage[] = [];
+
+    proc.stdout.setEncoding("utf8");
+    proc.stdout.on("data", (chunk: string) => {
+      stdoutBuffer += chunk;
+    });
+
+    proc.stderr.setEncoding("utf8");
+    proc.stderr.on("data", (_chunk: string) => {
+      // logs internos del servidor — ignorar en tests
+    });
+
+    proc.on("error", (err) => {
+      reject(err);
+    });
+
+    proc.stdin.write(input);
     proc.stdin.end();
-    proc.kill();
-  }
 
-  return { send, receive, close };
+    const killTimer = setTimeout(() => {
+      proc.kill();
+      reject(new Error("Timeout matando proceso tras 15s"));
+    }, TIMEOUT_KILL_MS);
+
+    proc.on("close", (code) => {
+      clearTimeout(killTimer);
+
+      // Separar todo el stdout en líneas al terminar
+      const lines = stdoutBuffer.split("\n").filter((l) => l.trim());
+      for (const line of lines) {
+        try {
+          responses.push(JSON.parse(line) as JsonRpcMessage);
+        } catch {
+          // líneas no JSON — ignorar
+        }
+      }
+
+      resolve({ responses, code });
+    });
+  });
 }
 
 // ── utilidad: enviar initialize y esperar respuesta ───────────────────────────
@@ -128,7 +110,63 @@ describe("Servidor MCP Kiro Radar", () => {
   // ── initialize ──────────────────────────────────────────────────────────────
 
   it("initialize devuelve protocolVersion y serverInfo", async () => {
-    const { send, receive, close } = launchServer();
+    const proc = spawn(process.execPath, [SERVER_MJS], {
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    let lineBuffer = "";
+    const pending: Array<(line: string) => void> = [];
+    const received: string[] = [];
+
+    proc.stdout.setEncoding("utf8");
+    proc.stdout.on("data", (chunk: string) => {
+      lineBuffer += chunk;
+      const lines = lineBuffer.split("\n");
+      lineBuffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        if (pending.length > 0) {
+          (pending.shift()!)(trimmed);
+        } else {
+          received.push(trimmed);
+        }
+      }
+    });
+
+    proc.stderr.setEncoding("utf8");
+    proc.stderr.on("data", (_chunk: string) => {
+      // logs internos del servidor — ignorar en tests
+    });
+
+    function send(msg: JsonRpcMessage): void {
+      proc.stdin.write(JSON.stringify(msg) + "\n");
+    }
+
+    function receive(): Promise<JsonRpcMessage> {
+      return new Promise((resolve, reject) => {
+        const TIMEOUT_MS = 8000;
+        const timer = setTimeout(() => {
+          reject(new Error("Timeout esperando respuesta del servidor MCP"));
+        }, TIMEOUT_MS);
+
+        if (received.length > 0) {
+          clearTimeout(timer);
+          resolve(JSON.parse(received.shift()!) as JsonRpcMessage);
+          return;
+        }
+
+        pending.push((line) => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(line) as JsonRpcMessage);
+          } catch {
+            reject(new Error(`JSON inválido del servidor: ${line}`));
+          }
+        });
+      });
+    }
+
     try {
       const resp = await doInitialize(send, receive);
 
@@ -146,14 +184,71 @@ describe("Servidor MCP Kiro Radar", () => {
       const capabilities = result.capabilities as Record<string, unknown>;
       assert.ok("tools" in capabilities, "capabilities debe incluir tools");
     } finally {
-      close();
+      proc.stdin.end();
+      proc.kill();
     }
   });
 
   // ── ping ────────────────────────────────────────────────────────────────────
 
   it("ping devuelve result vacío", async () => {
-    const { send, receive, close } = launchServer();
+    const proc = spawn(process.execPath, [SERVER_MJS], {
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    let lineBuffer = "";
+    const pending: Array<(line: string) => void> = [];
+    const received: string[] = [];
+
+    proc.stdout.setEncoding("utf8");
+    proc.stdout.on("data", (chunk: string) => {
+      lineBuffer += chunk;
+      const lines = lineBuffer.split("\n");
+      lineBuffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        if (pending.length > 0) {
+          (pending.shift()!)(trimmed);
+        } else {
+          received.push(trimmed);
+        }
+      }
+    });
+
+    proc.stderr.setEncoding("utf8");
+    proc.stderr.on("data", (_chunk: string) => {
+      // logs internos del servidor — ignorar en tests
+    });
+
+    function send(msg: JsonRpcMessage): void {
+      proc.stdin.write(JSON.stringify(msg) + "\n");
+    }
+
+    function receive(): Promise<JsonRpcMessage> {
+      return new Promise((resolve, reject) => {
+        const TIMEOUT_MS = 8000;
+        const timer = setTimeout(() => {
+          reject(new Error("Timeout esperando respuesta del servidor MCP"));
+        }, TIMEOUT_MS);
+
+        if (received.length > 0) {
+          clearTimeout(timer);
+          resolve(JSON.parse(received.shift()!) as JsonRpcMessage);
+          return;
+        }
+
+        pending.push((line) => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(line) as JsonRpcMessage);
+          } catch {
+            reject(new Error(`JSON inválido del servidor: ${line}`));
+          }
+        });
+      });
+    }
+
     try {
       await doInitialize(send, receive);
 
@@ -163,14 +258,71 @@ describe("Servidor MCP Kiro Radar", () => {
       assert.equal(resp.id, 2);
       assert.ok(!resp.error, "ping no debe devolver error");
     } finally {
-      close();
+      proc.stdin.end();
+      proc.kill();
     }
   });
 
   // ── tools/list ──────────────────────────────────────────────────────────────
 
   it("tools/list devuelve scan_repository y next_moves", async () => {
-    const { send, receive, close } = launchServer();
+    const proc = spawn(process.execPath, [SERVER_MJS], {
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    let lineBuffer = "";
+    const pending: Array<(line: string) => void> = [];
+    const received: string[] = [];
+
+    proc.stdout.setEncoding("utf8");
+    proc.stdout.on("data", (chunk: string) => {
+      lineBuffer += chunk;
+      const lines = lineBuffer.split("\n");
+      lineBuffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        if (pending.length > 0) {
+          (pending.shift()!)(trimmed);
+        } else {
+          received.push(trimmed);
+        }
+      }
+    });
+
+    proc.stderr.setEncoding("utf8");
+    proc.stderr.on("data", (_chunk: string) => {
+      // logs internos del servidor — ignorar en tests
+    });
+
+    function send(msg: JsonRpcMessage): void {
+      proc.stdin.write(JSON.stringify(msg) + "\n");
+    }
+
+    function receive(): Promise<JsonRpcMessage> {
+      return new Promise((resolve, reject) => {
+        const TIMEOUT_MS = 8000;
+        const timer = setTimeout(() => {
+          reject(new Error("Timeout esperando respuesta del servidor MCP"));
+        }, TIMEOUT_MS);
+
+        if (received.length > 0) {
+          clearTimeout(timer);
+          resolve(JSON.parse(received.shift()!) as JsonRpcMessage);
+          return;
+        }
+
+        pending.push((line) => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(line) as JsonRpcMessage);
+          } catch {
+            reject(new Error(`JSON inválido del servidor: ${line}`));
+          }
+        });
+      });
+    }
+
     try {
       await doInitialize(send, receive);
 
@@ -184,18 +336,75 @@ describe("Servidor MCP Kiro Radar", () => {
       const tools = result.tools as Array<{ name: string }>;
       assert.ok(Array.isArray(tools), "tools debe ser array");
 
-      const names = tools.map(t => t.name);
+      const names = tools.map((t) => t.name);
       assert.ok(names.includes("scan_repository"), "debe incluir scan_repository");
-      assert.ok(names.includes("next_moves"),      "debe incluir next_moves");
+      assert.ok(names.includes("next_moves"), "debe incluir next_moves");
     } finally {
-      close();
+      proc.stdin.end();
+      proc.kill();
     }
   });
 
   // ── tools/call scan_repository ───────────────────────────────────────────────
 
   it("scan_repository sobre fixtures/excellent devuelve totalScore >= 80", async () => {
-    const { send, receive, close } = launchServer();
+    const proc = spawn(process.execPath, [SERVER_MJS], {
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    let lineBuffer = "";
+    const pending: Array<(line: string) => void> = [];
+    const received: string[] = [];
+
+    proc.stdout.setEncoding("utf8");
+    proc.stdout.on("data", (chunk: string) => {
+      lineBuffer += chunk;
+      const lines = lineBuffer.split("\n");
+      lineBuffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        if (pending.length > 0) {
+          (pending.shift()!)(trimmed);
+        } else {
+          received.push(trimmed);
+        }
+      }
+    });
+
+    proc.stderr.setEncoding("utf8");
+    proc.stderr.on("data", (_chunk: string) => {
+      // logs internos del servidor — ignorar en tests
+    });
+
+    function send(msg: JsonRpcMessage): void {
+      proc.stdin.write(JSON.stringify(msg) + "\n");
+    }
+
+    function receive(): Promise<JsonRpcMessage> {
+      return new Promise((resolve, reject) => {
+        const TIMEOUT_MS = 8000;
+        const timer = setTimeout(() => {
+          reject(new Error("Timeout esperando respuesta del servidor MCP"));
+        }, TIMEOUT_MS);
+
+        if (received.length > 0) {
+          clearTimeout(timer);
+          resolve(JSON.parse(received.shift()!) as JsonRpcMessage);
+          return;
+        }
+
+        pending.push((line) => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(line) as JsonRpcMessage);
+          } catch {
+            reject(new Error(`JSON inválido del servidor: ${line}`));
+          }
+        });
+      });
+    }
+
     try {
       await doInitialize(send, receive);
 
@@ -230,14 +439,71 @@ describe("Servidor MCP Kiro Radar", () => {
       assert.ok(Array.isArray(content), "content debe ser array");
       assert.ok(content[0].text.includes("Puntuación total:"), "texto debe incluir puntuación total");
     } finally {
-      close();
+      proc.stdin.end();
+      proc.kill();
     }
   });
 
   // ── tools/call next_moves ────────────────────────────────────────────────────
 
   it("next_moves devuelve 3 jugadas con gain > 0", async () => {
-    const { send, receive, close } = launchServer();
+    const proc = spawn(process.execPath, [SERVER_MJS], {
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    let lineBuffer = "";
+    const pending: Array<(line: string) => void> = [];
+    const received: string[] = [];
+
+    proc.stdout.setEncoding("utf8");
+    proc.stdout.on("data", (chunk: string) => {
+      lineBuffer += chunk;
+      const lines = lineBuffer.split("\n");
+      lineBuffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        if (pending.length > 0) {
+          (pending.shift()!)(trimmed);
+        } else {
+          received.push(trimmed);
+        }
+      }
+    });
+
+    proc.stderr.setEncoding("utf8");
+    proc.stderr.on("data", (_chunk: string) => {
+      // logs internos del servidor — ignorar en tests
+    });
+
+    function send(msg: JsonRpcMessage): void {
+      proc.stdin.write(JSON.stringify(msg) + "\n");
+    }
+
+    function receive(): Promise<JsonRpcMessage> {
+      return new Promise((resolve, reject) => {
+        const TIMEOUT_MS = 8000;
+        const timer = setTimeout(() => {
+          reject(new Error("Timeout esperando respuesta del servidor MCP"));
+        }, TIMEOUT_MS);
+
+        if (received.length > 0) {
+          clearTimeout(timer);
+          resolve(JSON.parse(received.shift()!) as JsonRpcMessage);
+          return;
+        }
+
+        pending.push((line) => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(line) as JsonRpcMessage);
+          } catch {
+            reject(new Error(`JSON inválido del servidor: ${line}`));
+          }
+        });
+      });
+    }
+
     try {
       await doInitialize(send, receive);
 
@@ -268,14 +534,71 @@ describe("Servidor MCP Kiro Radar", () => {
         assert.ok(m.dimension, "cada jugada debe tener dimension");
       }
     } finally {
-      close();
+      proc.stdin.end();
+      proc.kill();
     }
   });
 
   // ── scan_repository ruta inexistente ─────────────────────────────────────────
 
   it("scan_repository con ruta inexistente devuelve isError true", async () => {
-    const { send, receive, close } = launchServer();
+    const proc = spawn(process.execPath, [SERVER_MJS], {
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    let lineBuffer = "";
+    const pending: Array<(line: string) => void> = [];
+    const received: string[] = [];
+
+    proc.stdout.setEncoding("utf8");
+    proc.stdout.on("data", (chunk: string) => {
+      lineBuffer += chunk;
+      const lines = lineBuffer.split("\n");
+      lineBuffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        if (pending.length > 0) {
+          (pending.shift()!)(trimmed);
+        } else {
+          received.push(trimmed);
+        }
+      }
+    });
+
+    proc.stderr.setEncoding("utf8");
+    proc.stderr.on("data", (_chunk: string) => {
+      // logs internos del servidor — ignorar en tests
+    });
+
+    function send(msg: JsonRpcMessage): void {
+      proc.stdin.write(JSON.stringify(msg) + "\n");
+    }
+
+    function receive(): Promise<JsonRpcMessage> {
+      return new Promise((resolve, reject) => {
+        const TIMEOUT_MS = 8000;
+        const timer = setTimeout(() => {
+          reject(new Error("Timeout esperando respuesta del servidor MCP"));
+        }, TIMEOUT_MS);
+
+        if (received.length > 0) {
+          clearTimeout(timer);
+          resolve(JSON.parse(received.shift()!) as JsonRpcMessage);
+          return;
+        }
+
+        pending.push((line) => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(line) as JsonRpcMessage);
+          } catch {
+            reject(new Error(`JSON inválido del servidor: ${line}`));
+          }
+        });
+      });
+    }
+
     try {
       await doInitialize(send, receive);
 
@@ -291,20 +614,75 @@ describe("Servidor MCP Kiro Radar", () => {
       const resp = await receive();
 
       assert.equal(resp.id, 6);
-      // El resultado debe ser exitoso a nivel JSON-RPC (sin error)
-      // pero con isError: true en el result
       assert.ok(!resp.error, "no debe ser error JSON-RPC, sino result con isError");
       const result = resp.result as Record<string, unknown>;
       assert.equal(result.isError, true, "isError debe ser true para ruta inexistente");
     } finally {
-      close();
+      proc.stdin.end();
+      proc.kill();
     }
   });
 
   // ── método desconocido → -32601 ──────────────────────────────────────────────
 
   it("método desconocido devuelve error -32601", async () => {
-    const { send, receive, close } = launchServer();
+    const proc = spawn(process.execPath, [SERVER_MJS], {
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    let lineBuffer = "";
+    const pending: Array<(line: string) => void> = [];
+    const received: string[] = [];
+
+    proc.stdout.setEncoding("utf8");
+    proc.stdout.on("data", (chunk: string) => {
+      lineBuffer += chunk;
+      const lines = lineBuffer.split("\n");
+      lineBuffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        if (pending.length > 0) {
+          (pending.shift()!)(trimmed);
+        } else {
+          received.push(trimmed);
+        }
+      }
+    });
+
+    proc.stderr.setEncoding("utf8");
+    proc.stderr.on("data", (_chunk: string) => {
+      // logs internos del servidor — ignorar en tests
+    });
+
+    function send(msg: JsonRpcMessage): void {
+      proc.stdin.write(JSON.stringify(msg) + "\n");
+    }
+
+    function receive(): Promise<JsonRpcMessage> {
+      return new Promise((resolve, reject) => {
+        const TIMEOUT_MS = 8000;
+        const timer = setTimeout(() => {
+          reject(new Error("Timeout esperando respuesta del servidor MCP"));
+        }, TIMEOUT_MS);
+
+        if (received.length > 0) {
+          clearTimeout(timer);
+          resolve(JSON.parse(received.shift()!) as JsonRpcMessage);
+          return;
+        }
+
+        pending.push((line) => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(line) as JsonRpcMessage);
+          } catch {
+            reject(new Error(`JSON inválido del servidor: ${line}`));
+          }
+        });
+      });
+    }
+
     try {
       await doInitialize(send, receive);
 
@@ -315,7 +693,107 @@ describe("Servidor MCP Kiro Radar", () => {
       assert.ok(resp.error, "debe devolver un error");
       assert.equal(resp.error!.code, -32601, `código debe ser -32601, fue ${resp.error!.code}`);
     } finally {
-      close();
+      proc.stdin.end();
+      proc.kill();
     }
   });
+});
+
+// ── pruebas de cierre stdin (defecto M6) ──────────────────────────────────────
+
+describe("Defecto M6: cierre stdin sin perder respuestas en curso", () => {
+  // a. initialize + tools/call scan_repository seguido de end(): llegan respuestas
+  it(
+    "a. initialize + tools/call + end(): llegan respuestas id 1 e id 2",
+    { timeout: 15000 },
+    async () => {
+      const input = JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "test-client", version: "0.0.1" },
+        },
+      }) +
+        "\n" +
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: {
+            name: "scan_repository",
+            arguments: { path: FIXTURE_EX },
+          },
+        }) +
+        "\n";
+
+      const { responses, code } = await runToEnd(input);
+
+      assert.equal(responses.length, 2, `deben llegar 2 respuestas, pero llegaron ${responses.length}`);
+
+      // Respuesta 1: initialize (id 1)
+      assert.equal(responses[0].id, 1);
+      assert.ok(!responses[0].error);
+      const initResult = responses[0].result as Record<string, unknown>;
+      assert.equal(initResult.protocolVersion, "2025-06-18");
+
+      // Respuesta 2: tools/call (id 2)
+      assert.equal(responses[1].id, 2);
+      assert.ok(!responses[1].error);
+      const callResult = responses[1].result as Record<string, unknown>;
+      assert.ok(callResult.structuredContent);
+
+      // Verificar código de salida (esperar cierre real)
+      assert.equal(code, 0, `código de salida debe ser 0, fue ${code}`);
+    }
+  );
+
+  // b. tools/call sin salto final seguido de end(): llega su respuesta
+  it(
+    "b. tools/call sin salto final + end(): llega respuesta",
+    { timeout: 15000 },
+    async () => {
+      const input = JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "test-client", version: "0.0.1" },
+        },
+      }) +
+        "\n" +
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: {
+            name: "scan_repository",
+            arguments: { path: FIXTURE_EX },
+          },
+        });
+
+      const { responses, code } = await runToEnd(input);
+
+      assert.ok(responses.length >= 2, `deben llegar al menos 2 respuestas, pero llegaron ${responses.length}`);
+
+      // Verificar código de salida (esperar cierre real)
+      assert.equal(code, 0, `código de salida debe ser 0, fue ${code}`);
+    }
+  );
+
+  // c. end() sin enviar nada: termina solo con código 0
+  it(
+    "c. end() sin enviar nada: termina solo con código 0",
+    { timeout: 15000 },
+    async () => {
+      const { responses, code } = await runToEnd("");
+
+      assert.equal(responses.length, 0, "no deben llegar respuestas con entrada vacía");
+      assert.equal(code, 0, `código de salida debe ser 0, fue ${code}`);
+    }
+  );
 });

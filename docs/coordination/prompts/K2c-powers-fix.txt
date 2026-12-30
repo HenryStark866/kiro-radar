@@ -1,0 +1,20 @@
+Corrige packages/core/src/dimensions.ts (solo la sección "6. powers") y, si hace falta, el describe "powers" de packages/core/test/dimensions.test.ts. No toques nada más. Lee antes esos dos archivos, power/kiro-radar/ y fixtures/excellent/power/kiro-radar/.
+
+Defectos encontrados en la revisión:
+
+1. No compila: dimensions.ts(444,26) error TS7053. `servers` debe tratarse como Record<string, unknown>, y cada servidor debe comprobarse como objeto no nulo antes de leer command o url.
+2. Las rutas de ctx.files empiezan por "power/", pero el código busca `${folderName}/plugin.json`, `${folderName}/POWER.md` y pasa `folderName` a hasValidComponent. Nunca coincide y todo Power puntúa 0. La ruta base debe ser `power/${folderName}` en los cuatro lugares (también en el bucle de warnings, cuyo mensaje debe mostrar la ruta completa power/<nombre>/plugin.json).
+3. hasValidComponent compara el name de SKILL.md con la carpeta del Power. Debe compararlo con la carpeta de la SKILL: para power/x/skills/coach/SKILL.md el name debe ser "coach". Solo valen archivos con la forma exacta power/<nombre>/skills/<skill>/SKILL.md. El name y la description pueden venir entre comillas.
+4. nextMove y nextAction no corresponden al puntaje. Deben decir lo que falta:
+   - 0: crear power/<nombre>/plugin.json con los campos básicos.
+   - 6: agregar un componente válido (skills/<skill>/SKILL.md o mcp.json).
+   - 8: completar el manifiesto oficial ($schema, name en kebab-case, version semver, author como objeto y 3+ keywords).
+   - 10: Power en excelente estado, sin nada pendiente.
+   Ahora los textos de 6 y 8 están intercambiados, y en 6 y 8 nextAction solo describe lo que ya hay.
+5. La evidencia debe incluir la ruta del plugin.json o POWER.md usado, no solo la del componente.
+6. Un plugin.json con JSON inválido debe producir warning y no lanzar excepción. Hoy tryJson devuelve null y no se debe perder el aviso.
+7. Elimina código muerto: el campo component de validatePluginJson, evidence si queda sin uso, bestNextMove, pluginBasic y variables sin leer.
+
+Puntajes esperados, sin cambios: 0 sin manifiesto utilizable; 6 manifiesto básico o POWER.md real (máximo 6); 8 básico más componente; 10 oficial más componente. Con esto fixtures/excellent y el propio repo deben dar powers = 10, minimal y trap 0.
+Los tests deben usar rutas reales "power/<nombre>/..." y cubrir 0, 6 con author string, 6 con POWER.md, 8, 10, skill con name distinto de su carpeta (no cuenta) y JSON inválido (warning, sin excepción).
+TypeScript estricto, sin any, sin dependencias nuevas, textos en español.

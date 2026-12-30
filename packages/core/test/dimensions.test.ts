@@ -186,3 +186,317 @@ describe("self-scan: repo raíz", () => {
       `protection=${prot.score}, expected >=6. Evidence: ${prot.evidence.join("; ")}`);
   });
 });
+
+// ── Powers dimension ──────────────────────────────────────────────────────────
+// C5: garantiza que el nuevo formato plugin.json + componentes funcione correctamente
+
+describe("powers", () => {
+  const tmpBase = path.join(os.tmpdir(), "kiro-powers-");
+
+  // Helper to create a temp folder with files and scan it
+  async function scanPowerFolder(files: { path: string; content: string }[]): Promise<number> {
+    const tmp = await fs.mkdtemp(tmpBase);
+    try {
+      // Create all files
+      for (const f of files) {
+        const fullPath = path.join(tmp, f.path);
+        const dir = path.dirname(fullPath);
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(fullPath, f.content, "utf8");
+      }
+      const r = await scanRepository(tmp);
+      return r.dimensions.find(d => d.name === "powers")!.score;
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  }
+
+  test("sin power/ = 0", async () => {
+    const score = await scanPowerFolder([]);
+    assert.strictEqual(score, 0, "expected 0 when no power folder exists");
+  });
+
+  test("solo package.json + README = 0", async () => {
+    const score = await scanPowerFolder([
+      { path: "power/my-power/package.json", content: '{"name": "my-power", "version": "1.0.0"}' },
+      { path: "power/my-power/README.md", content: "# My Power\n\nDescription here." },
+    ]);
+    assert.strictEqual(score, 0, "expected 0 when only package.json and README exist");
+  });
+
+  test("plugin.json {} = 0", async () => {
+    const score = await scanPowerFolder([
+      { path: "power/my-power/plugin.json", content: "{}" },
+    ]);
+    assert.strictEqual(score, 0, "expected 0 when plugin.json is empty object");
+  });
+
+  test("plugin.json null = 0 sin excepción", async () => {
+    const score = await scanPowerFolder([
+      { path: "power/my-power/plugin.json", content: "null" },
+    ]);
+    assert.strictEqual(score, 0, "expected 0 when plugin.json is null");
+  });
+
+  test("plugin.json keywords como string = 0 sin excepción", async () => {
+    const score = await scanPowerFolder([
+      { path: "power/my-power/plugin.json", content: '{"name": "test", "version": "1.0.0", "description": "test", "author": "author", "keywords": "not-array"}' },
+    ]);
+    assert.strictEqual(score, 0, "expected 0 when keywords is not an array");
+  });
+
+  test("plugin.json JSON inválido = 0 con warning, sin excepción", async () => {
+    const score = await scanPowerFolder([
+      { path: "power/my-power/plugin.json", content: '{"name": "test", invalid json' },
+    ]);
+    assert.strictEqual(score, 0, "expected 0 when plugin.json is invalid JSON");
+  });
+
+  test("manifiesto básico con author string = 6", async () => {
+    const score = await scanPowerFolder([
+      { path: "power/my-power/plugin.json", content: JSON.stringify({
+        name: "my-power",
+        version: "1.0.0",
+        description: "Test power",
+        author: "Author Name",
+        keywords: ["test", "power"]
+      }) },
+    ]);
+    assert.strictEqual(score, 6, "expected 6 for basic valid plugin.json with author as string");
+  });
+
+  test("POWER.md real = 6", async () => {
+    const content = `# My Power
+
+Este es un Power instalable para Kiro.
+
+## Qué hace
+
+Mide qué tan bien un repositorio usa Kiro.
+
+## Instalación
+
+kiro power install my-power
+`.trim();
+    const score = await scanPowerFolder([
+      { path: "power/my-power/POWER.md", content },
+    ]);
+    assert.strictEqual(score, 6, "expected 6 for POWER.md with real content");
+  });
+
+  test("basic + mcp.json = 8", async () => {
+    const score = await scanPowerFolder([
+      { path: "power/my-power/plugin.json", content: JSON.stringify({
+        name: "my-power",
+        version: "1.0.0",
+        description: "Test power",
+        author: "Author Name",
+        keywords: ["test", "power"]
+      }) },
+      { path: "power/my-power/mcp.json", content: JSON.stringify({
+        mcpServers: {
+          "my-power": {
+            command: "node",
+            args: ["server.mjs"]
+          }
+        }
+      }) },
+    ]);
+    assert.strictEqual(score, 8, "expected 8 for basic plugin.json + valid mcp.json");
+  });
+
+  test("basic + skills/<skill>/SKILL.md = 8", async () => {
+    const score = await scanPowerFolder([
+      { path: "power/my-power/plugin.json", content: JSON.stringify({
+        name: "my-power",
+        version: "1.0.0",
+        description: "Test power",
+        author: "Author Name",
+        keywords: ["test", "power"]
+      }) },
+      { path: "power/my-power/skills/my-power/SKILL.md", content: `---
+name: my-power
+description: This is a test power that measures Kiro usage in 10 dimensions and provides actionable feedback for improvement.
+---
+
+# My Power Skill
+
+Guía para usar el Power instalable.
+`.trim() },
+    ]);
+    assert.strictEqual(score, 8, "expected 8 for basic plugin.json + skills/<skill>/SKILL.md");
+  });
+
+  test("oficial + skill valida = 10", async () => {
+    const score = await scanPowerFolder([
+      { path: "power/my-power/plugin.json", content: JSON.stringify({
+        "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+        name: "my-power",
+        version: "1.0.0",
+        description: "Test power",
+        author: { name: "Author Name" },
+        keywords: ["test", "power", "kiro"]
+      }) },
+      { path: "power/my-power/skills/my-power/SKILL.md", content: `---
+name: my-power
+description: This is a test power that measures Kiro usage in 10 dimensions and provides actionable feedback for improvement.
+---
+
+# My Power Skill
+
+Guía para usar el Power instalable.
+`.trim() },
+    ]);
+    assert.strictEqual(score, 10, "expected 10 for official plugin.json + valid SKILL.md");
+  });
+
+  test("oficial + mcp.json = 10", async () => {
+    const score = await scanPowerFolder([
+      { path: "power/my-power/plugin.json", content: JSON.stringify({
+        "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+        name: "my-power",
+        version: "1.0.0",
+        description: "Test power",
+        author: { name: "Author Name" },
+        keywords: ["test", "power", "kiro"]
+      }) },
+      { path: "power/my-power/mcp.json", content: JSON.stringify({
+        mcpServers: {
+          "my-power": {
+            command: "node",
+            args: ["server.mjs"]
+          }
+        }
+      }) },
+    ]);
+    assert.strictEqual(score, 10, "expected 10 for official plugin.json + valid mcp.json");
+  });
+
+  test("oficial sin componente = 6", async () => {
+    const score = await scanPowerFolder([
+      { path: "power/my-power/plugin.json", content: JSON.stringify({
+        "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+        name: "my-power",
+        version: "1.0.0",
+        description: "Test power",
+        author: { name: "Author Name" },
+        keywords: ["test", "power", "kiro"]
+      }) },
+    ]);
+    assert.strictEqual(score, 6, "expected 6 for official plugin.json without component");
+  });
+
+  test("SKILL.md con name distinto a la carpeta no cuenta", async () => {
+    const score = await scanPowerFolder([
+      { path: "power/my-power/plugin.json", content: JSON.stringify({
+        "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+        name: "my-power",
+        version: "1.0.0",
+        description: "Test power",
+        author: { name: "Author Name" },
+        keywords: ["test", "power", "kiro"]
+      }) },
+      { path: "power/my-power/skills/my-power/SKILL.md", content: `---
+name: wrong-name
+description: This is a test power that measures Kiro usage in 10 dimensions and provides actionable feedback for improvement.
+---
+
+# Wrong Name Skill
+`.trim() },
+    ]);
+    assert.strictEqual(score, 6, "expected 6 when SKILL.md name does not match folder name");
+  });
+
+  test("nextMove.description con 6 incluye 'mcp.json'", async () => {
+    const tmp = await fs.mkdtemp(tmpBase);
+    try {
+      await fs.mkdir(path.join(tmp, "power/my-power"), { recursive: true });
+      await fs.writeFile(
+        path.join(tmp, "power/my-power/plugin.json"),
+        JSON.stringify({
+          name: "my-power",
+          version: "1.0.0",
+          description: "Test power",
+          author: "Author Name",
+          keywords: ["test", "power"]
+        })
+      );
+      const r = await scanRepository(tmp);
+      const powersDim = r.dimensions.find(d => d.name === "powers");
+      assert.ok(powersDim, "dimension powers no encontrada");
+      assert.ok(powersDim.nextMove.description.includes("mcp.json"), `nextMove.description="${powersDim.nextMove.description}" no incluye "mcp.json"`);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("nextMove.description con 8 incluye '$schema'", async () => {
+    const tmp = await fs.mkdtemp(tmpBase);
+    try {
+      await fs.mkdir(path.join(tmp, "power/my-power"), { recursive: true });
+      await fs.writeFile(
+        path.join(tmp, "power/my-power/plugin.json"),
+        JSON.stringify({
+          name: "my-power",
+          version: "1.0.0",
+          description: "Test power",
+          author: "Author Name",
+          keywords: ["test", "power"]
+        })
+      );
+      await fs.writeFile(
+        path.join(tmp, "power/my-power/mcp.json"),
+        JSON.stringify({
+          mcpServers: {
+            "my-power": {
+              command: "node",
+              args: ["server.mjs"]
+            }
+          }
+        })
+      );
+      const r = await scanRepository(tmp);
+      const powersDim = r.dimensions.find(d => d.name === "powers");
+      assert.ok(powersDim, "dimension powers no encontrada");
+      assert.ok(powersDim.nextMove.description.includes("$schema"), `nextMove.description="${powersDim.nextMove.description}" no incluye "$schema"`);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("evidence con 10 incluye la ruta de plugin.json", async () => {
+    const tmp = await fs.mkdtemp(tmpBase);
+    try {
+      await fs.mkdir(path.join(tmp, "power/my-power/skills/my-power"), { recursive: true });
+      await fs.writeFile(
+        path.join(tmp, "power/my-power/plugin.json"),
+        JSON.stringify({
+          "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+          name: "my-power",
+          version: "1.0.0",
+          description: "Test power",
+          author: { name: "Author Name" },
+          keywords: ["test", "power", "kiro"]
+        })
+      );
+      await fs.writeFile(
+        path.join(tmp, "power/my-power/skills/my-power/SKILL.md"),
+        `---
+name: my-power
+description: This is a test power that measures Kiro usage in 10 dimensions and provides actionable feedback for improvement.
+---
+
+# My Power Skill
+
+Guía para usar el Power instalable.
+`.trim()
+      );
+      const r = await scanRepository(tmp);
+      const powersDim = r.dimensions.find(d => d.name === "powers");
+      assert.ok(powersDim, "dimension powers no encontrada");
+      assert.ok(powersDim.evidence.some(e => e.includes("power/my-power/plugin.json")), `evidence=${JSON.stringify(powersDim.evidence)} no incluye la ruta de plugin.json`);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+});

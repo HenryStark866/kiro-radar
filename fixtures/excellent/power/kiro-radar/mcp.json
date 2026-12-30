@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "kiro-radar": {
+      "command": "node",
+      "args": ["fixtures/excellent/power/kiro-radar/server.mjs"]
+    }
+  }
+}

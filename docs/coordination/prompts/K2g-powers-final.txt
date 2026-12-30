@@ -1,0 +1,10 @@
+NO ejecutes comandos: no tienes permiso. Haz las ediciones y termina de inmediato.
+Las 3 pruebas nuevas del describe "powers" fallan:
+
+
+Causa en packages/core/src/dimensions.ts, PowersDimension.score: pusiste los textos nuevos en la variable local nextMove, que nadie lee. El texto que se devuelve sale del ternario dentro de move("powers", gain, ...), al final del método, y ahí siguen intercambiados.
+
+1. En ese ternario: la rama bestScore < 8 (puntaje 6) debe decir `Agregar skills/<skill>/SKILL.md o mcp.json al Power (+${gain}pts)`; la rama bestScore < 10 (puntaje 8) debe decir `Completar plugin.json con $schema, name kebab-case, version semver, author como objeto y 3+ keywords (+${gain}pts)`.
+2. Borra la variable local nextMove y todas sus asignaciones, y la variable local warnings.
+3. nextAction con puntaje 6: "Agregar skills/<skill>/SKILL.md o mcp.json al Power." si hay plugin.json válido; "Crear plugin.json con los campos básicos y agregar un componente." si solo hay POWER.md.
+4. Revisa las 3 pruebas nuevas en packages/core/test/dimensions.test.ts: deben armar el contexto igual que las demás pruebas del mismo describe. Si fallan por su propia forma de armar los archivos, corrígelas sin debilitar lo que comprueban.

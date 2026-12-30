@@ -1,0 +1,16 @@
+Corrige SOLO packages/mcp/test/server.test.ts. No toques server.mjs ni ningún otro archivo. Lee el archivo completo antes de editar.
+
+Defectos encontrados en la revisión:
+
+1. El describe "Defecto M6" quedó insertado en mitad de un test existente: justo después de `await doInitialize(send, receive);` aparece `});` y el resto del test original quedó cortado o desplazado. Reconstruye ese test original completo (con su try/finally y close()) y deja el describe nuevo al final del archivo, después del cierre del describe "Servidor MCP Kiro Radar". No se debe perder ninguna prueba existente.
+2. `it(nombre, función, 15000)` no es la firma de node:test. Usa `it(nombre, { timeout: 15000 }, async () => { ... })`.
+3. Las pruebas comprueban closeCode sin esperar el evento "close", así que puede ser null. Espera el cierre real del proceso (una promesa sobre proc.on("close")) y después comprueba respuestas y código.
+4. Leer stdout partiendo cada chunk por saltos de línea falla si un JSON llega en dos chunks. Acumula todo el stdout en una cadena y sepárala en líneas cuando el proceso cierre.
+5. Simplifica: un solo ayudante runToEnd(input: string): Promise<{ responses: JsonRpcMessage[]; code: number | null }> que lance el servidor, escriba input, llame a stdin.end() y resuelva en "close" (con kill y rechazo a los 15 s). Elimina launchServerDirect y el código sin usar.
+
+Las tres pruebas del describe M6:
+a. initialize + tools/call scan_repository sobre FIXTURE_EX y cierre inmediato: llegan las respuestas con id 1 e id 2, y el código es 0.
+b. tools/call cuya línea no termina en salto de línea: llega su respuesta, código 0.
+c. entrada vacía: ninguna respuesta, código 0.
+
+TypeScript estricto, sin any, sin dependencias nuevas, textos en español.

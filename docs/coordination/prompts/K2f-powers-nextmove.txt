@@ -1,0 +1,7 @@
+Edita SOLO el método score de PowersDimension en packages/core/src/dimensions.ts y agrega pruebas en el describe "powers" de packages/core/test/dimensions.test.ts. NO ejecutes comandos: no tienes permiso. Haz las ediciones y termina de inmediato.
+
+1. En el `move("powers", gain, ...)` final, los textos de bestScore < 8 y bestScore < 10 están intercambiados. Con 6 falta el componente: el texto debe decir "Agregar skills/<skill>/SKILL.md o mcp.json al Power". Con 8 falta el manifiesto oficial: "Completar plugin.json con $schema, name kebab-case, version semver, author como objeto y 3+ keywords". Conserva (+${gain}pts).
+2. Las asignaciones nextAction de 6, 8 y 10 deben decir lo que falta con ese mismo criterio (10: "Power en excelente estado.").
+3. Cuando pluginValid sea true, agrega `power/${folderName}/plugin.json` a evidence antes de la ruta del componente.
+4. Elimina bestNextMove, la variable local nextMove y la variable local warnings, que nadie lee.
+5. Pruebas: nextMove.description con 6 incluye "mcp.json"; con 8 incluye "$schema"; evidence con 10 incluye la ruta de plugin.json.

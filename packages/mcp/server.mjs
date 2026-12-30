@@ -22,6 +22,28 @@ function send(msg) {
   process.stdout.write(JSON.stringify(msg) + "\n");
 }
 
+/** Procesa una línea JSON-RPC completa. */
+function processLine(line) {
+  const trimmed = line.trim();
+  if (!trimmed) return;
+
+  let msg;
+  try {
+    msg = JSON.parse(trimmed);
+  } catch {
+    process.stderr.write(`[kiro-radar-mcp] JSON inválido ignorado: ${trimmed}\n`);
+    return;
+  }
+
+  handleMessage(msg).catch((err) => {
+    process.stderr.write(`[kiro-radar-mcp] error interno: ${err.message}\n`);
+    // Si tiene id, respondemos con error interno
+    if (msg.id !== undefined) {
+      send(errorReply(msg.id, -32603, "Internal error", err.message));
+    }
+  });
+}
+
 /** Construye una respuesta de error JSON-RPC. */
 function errorReply(id, code, message, data) {
   const err = { code, message };
@@ -245,30 +267,27 @@ process.stdin.on("data", (chunk) => {
   buffer = lines.pop(); // la última parte puede estar incompleta
 
   for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-
-    let msg;
-    try {
-      msg = JSON.parse(trimmed);
-    } catch {
-      process.stderr.write(`[kiro-radar-mcp] JSON inválido ignorado: ${trimmed}\n`);
-      continue;
-    }
-
-    handleMessage(msg).catch((err) => {
-      process.stderr.write(`[kiro-radar-mcp] error interno: ${err.message}\n`);
-      // Si tiene id, respondemos con error interno
-      if (msg.id !== undefined) {
-        send(errorReply(msg.id, -32603, "Internal error", err.message));
-      }
-    });
+    processLine(line);
   }
 });
 
 process.stdin.on("end", () => {
+  // Si en buffer queda una última línea sin salto final, procesarla
+  if (buffer.trim()) {
+    processLine(buffer);
+  }
+  // Escribir aviso en stderr y permitir que Node termine solo
   process.stderr.write("[kiro-radar-mcp] stdin cerrado, terminando.\n");
-  process.exit(0);
+  process.exitCode = 0;
+});
+
+process.stdout.on("error", (err) => {
+  if (err.code === "EPIPE") {
+    process.exit(0); // el cliente se fue
+  } else {
+    process.stderr.write(`[kiro-radar-mcp] error en stdout: ${err.message}\n`);
+    process.exit(1);
+  }
 });
 
 process.on("uncaughtException", (err) => {

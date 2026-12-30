@@ -1,0 +1,1 @@
+NO ejecutes comandos. Una sola edición y termina. En packages/core/test/dimensions.test.ts, prueba "evidence con 10 incluye la ruta de plugin.json": falla con ENOENT al escribir power/my-power/skills/my-power/SKILL.md. Cambia su fs.mkdir para crear path.join(tmp, "power/my-power/skills/my-power") con recursive: true. No toques nada más.

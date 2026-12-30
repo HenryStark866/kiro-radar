@@ -1,0 +1,4 @@
+NO ejecutes comandos. Haz exactamente estas dos ediciones y termina.
+
+1. packages/core/test/dimensions.test.ts: las 3 pruebas "nextMove.description con 6 incluye 'mcp.json'", "nextMove.description con 8 incluye '$schema'" y "evidence con 10 incluye la ruta de plugin.json" fallan con ENOENT porque escriben en power/my-power/ sin crear la carpeta. En cada una, antes del primer fs.writeFile, agrega: await fs.mkdir(path.join(tmp, "power/my-power"), { recursive: true });  Si escriben en una subcarpeta skills/<skill>/, créala también.
+2. packages/core/src/dimensions.ts, PowersDimension.score, dentro de move("powers", gain, ...): los dos textos están en la rama equivocada. Intercámbialos: `bestScore < 8` debe devolver el texto "Agregar skills/<skill>/SKILL.md o mcp.json al Power (+${gain}pts)" y `bestScore < 10` el texto "Completar plugin.json con $schema, ... (+${gain}pts)".
