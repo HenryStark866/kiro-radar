@@ -1,0 +1,12 @@
+Edita SOLO la sección "6. powers" de packages/core/src/dimensions.ts y el describe "powers" de packages/core/test/dimensions.test.ts. NO ejecutes comandos de terminal: no tienes permiso y las pruebas las corre el revisor. Al terminar de editar, acaba.
+
+La lógica de puntaje ya es correcta y pasa las pruebas: no la cambies. Faltan estos puntos:
+
+1. En nextMove, los textos de 6 y 8 siguen intercambiados. Con puntaje 6 falta el COMPONENTE: "Agregar skills/<skill>/SKILL.md o mcp.json al Power (+N pts)". Con puntaje 8 falta el MANIFIESTO OFICIAL: "Completar plugin.json: $schema, name kebab-case, version semver, author como objeto y 3+ keywords (+N pts)". Mantén el formato (+${gain}pts) existente.
+2. nextAction debe decir lo que falta por hacer con el mismo criterio, no lo que ya hay. Con 10: "Power en excelente estado."
+3. evidence debe incluir también la ruta del manifiesto usado (power/<nombre>/plugin.json si es válido) antes de la del componente.
+4. En SKILL.md, name y description pueden ir entre comillas simples o dobles: quítalas antes de comparar y de medir los 40 caracteres. Solo valen rutas con la forma exacta power/<nombre>/skills/<skill>/SKILL.md (5 segmentos).
+5. Borra lo que no se usa: bestNextMove, nextMove local, pluginBasic, warnings local, el campo evidence y el campo basic de validatePluginJson si sobran, el campo nextAction de hasValidComponent y el campo evidence de validatePowerMd.
+6. Agrega pruebas: el nextMove de 6 menciona "SKILL.md o mcp.json"; el de 8 menciona "$schema"; la evidencia de 10 incluye plugin.json; una skill con name entre comillas cuenta.
+
+TypeScript estricto, sin any, textos en español.

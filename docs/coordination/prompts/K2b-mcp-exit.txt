@@ -1,0 +1,14 @@
+Lee AGENTS.md. Rama wp/WP-10-k2. Solo escribe archivos: no ejecutes comandos, no hagas commit. Toca SOLO packages/mcp/server.mjs y packages/mcp/test/server.test.ts.
+
+Defecto M6 reproducido: al cerrarse stdin, server.mjs llama process.exit(0) y pierde las respuestas de los tools/call en curso.
+
+1. packages/mcp/server.mjs:
+   - Extrae el cuerpo que procesa una linea a una funcion processLine(line).
+   - En el evento "end" de stdin: si en buffer queda una ultima linea sin salto final, procesala con processLine; escribe en stderr un aviso de que stdin se cerro; pon process.exitCode = 0. NO llames process.exit: sin stdin abierto, Node termina solo cuando acaban los escaneos pendientes y se vacia stdout. No agregues temporizadores ni nada que mantenga vivo el proceso.
+   - Agrega process.stdout.on("error", ...) que, si err.code es "EPIPE", llame process.exit(0) (el cliente se fue), y si no, escriba en stderr y process.exit(1).
+   - No cambies nada mas.
+2. packages/mcp/test/server.test.ts: agrega un describe con tres pruebas que lancen el servidor con spawn propio (no launchServer, porque su close mata el proceso), escriban y llamen stdin.end() de inmediato, junten stdout hasta el evento "close" y tengan limite de 15 s:
+   a. initialize + tools/call scan_repository sobre FIXTURE_EX seguido de end(): llegan las respuestas id 1 e id 2, y el codigo de salida es 0.
+   b. un tools/call cuya linea NO termina en salto de linea, seguido de end(): llega su respuesta.
+   c. end() sin enviar nada: el proceso termina solo con codigo 0 y sin salida en stdout.
+   Conserva las pruebas existentes.
