@@ -6,3 +6,4 @@ coverage/
 !.env.example
 docs/coordination/locks/*.lock
 .kiro/tmp
+*.tgz

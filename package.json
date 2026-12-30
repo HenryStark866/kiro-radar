@@ -9,15 +9,28 @@
   },
   "scripts": {
     "test": "node --test \"packages/core/test/*.test.ts\" \"packages/mcp/test/*.test.ts\"",
-    "scan": "node packages/cli/bin.mjs scan"
+    "scan": "node packages/cli/bin.mjs scan",
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
+    "pretest": "npm run build",
+    "test:pack": "node --test \"tests/e2e/*.test.mjs\""
   },
   "workspaces": [
     "packages/*"
   ],
   "devDependencies": {
-    "fast-check": "^3.23.0"
+    "fast-check": "^3.23.0",
+    "typescript": "^5.8.0",
+    "@types/node": "^24.0.0"
   },
   "engines": {
     "node": ">=22.18"
-  }
+  },
+  "files": [
+    "dist/",
+    "packages/cli/bin.mjs",
+    "packages/mcp/server.mjs",
+    "README.md",
+    "LICENSE"
+  ]
 }
