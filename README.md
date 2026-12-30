@@ -6,26 +6,37 @@ Escanea un repositorio y puntúa cómo usa Kiro en **10 dimensiones** (0–100).
 
 ## La idea ingeniosa
 
-Cada dimensión no solo da un número — te dice **la siguiente jugada de Kiro que más puntos sube**:
+Cada dimensión no solo da un número: te dice **la siguiente jugada de Kiro que más puntos sube**. El autoescaneo del 2026-12-30 mostró estas próximas jugadas:
 
 ```
 ⚡ PRÓXIMAS JUGADAS
- 1. [+8pts] Crear hook con PreToolUse bloqueante
- 2. [+6pts] Agregar spec completo con EARS y tasks.md
- 3. [+4pts] Crear mcp.json con 2+ servidores y env ${VAR}
+ 1. [+10pts] Crear workflow.json con 2+ nodos
+ 2. [+4pts] Agregar env con variables ${VAR}
+ 3. [+4pts] Marcar tarea [x] y segundo spec
 ```
 
-El Report también incluye `topMoves`: las 3 jugadas con mayor ganancia en todo el repo.
+Este repo obtiene **78/100** en su propio escaneo de esa fecha. El Report también incluye `topMoves`: las 3 jugadas con mayor ganancia en todo el repo.
 
-## Instalación
+## Pruébalo
+
+**Sin clonar**, en cualquier repositorio (requiere Node.js 22.18 o superior y git):
 
 ```bash
-git clone https://github.com/tu-usuario/kiro-radar
-cd kiro-radar
-npm install
+npx -y -p github:HenryStark866/kiro-radar kiro-radar scan .
 ```
 
-## Uso
+**Desde el clon**:
+
+```bash
+git clone https://github.com/HenryStark866/kiro-radar
+cd kiro-radar
+npm install
+npx kiro-radar scan /ruta/a/mi-repo
+```
+
+El paquete todavía no está publicado en npm, así que `npx kiro-radar` a secas solo funciona dentro del clon.
+
+### Opciones (desde el clon)
 
 ```bash
 # Escanear el directorio actual
@@ -60,7 +71,7 @@ Código de salida `0` = OK, `2` = ruta no existe.
 
 ## Cómo se probó
 
-- **Runner**: `node --test` (Node 22+, sin dependencias externas)
+- **Runner**: `node --test` (Node 22.18+, sin dependencias de ejecución)
 - **Propiedades**: `fast-check` seed 42, 50 corridas — determinismo, suma exacta, rango 0-10, trampa, seguridad de rutas
 - **Fixtures**:
   - `fixtures/excellent` → debe puntuar ≥ 80
@@ -71,6 +82,7 @@ Código de salida `0` = OK, `2` = ruta no existe.
 ```bash
 npm test
 npx kiro-radar scan .
+npm run test:pack
 ```
 
 ## Servidor MCP y Power
@@ -103,8 +115,27 @@ node packages/mcp/server.mjs
 }
 ```
 
+Para usar el servidor MCP en otro proyecto, añade este JSON a tu `.kiro/settings/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "kiro-radar": {
+      "command": "npx",
+      "args": ["-y", "-p", "github:HenryStark866/kiro-radar", "kiro-radar-mcp"]
+    }
+  }
+}
+```
+
+Nota: el JSON con `"node packages/mcp/server.mjs"` sirve solo dentro de este repo.
+
 **Power instalable:** `power/kiro-radar/` — incluye el servidor MCP, la skill `kiro-radar-coach` y documentación. Instálalo desde Kiro → Settings → Powers → Install local Power.
 
 ## Generado por Kiro
 
 Todo el código fuente, specs, hooks, skills y configuración de este proyecto fue generado por **Kiro** (sesión principal + subagentes). El humano aprobó compuertas y registró decisiones en `MEMORY.md`.
+
+## Créditos
+
+Hecho por Henry Taborda (CDH Maker, Medellín) para el reto abierto de Kiro.
