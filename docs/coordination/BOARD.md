@@ -16,7 +16,7 @@ Estados: `bloqueado`, `libre`, `en curso`, `en revisión`, `hecho`.
 | WP-07 | Workflow de revisión, seguridad y correctness | `.kiro/workflows/`, `tests/e2e/` | WP-03, WP-04, WP-05 | P9, P10 | bloqueado |
 | WP-08 | Despliegue | Configuración de hosting | WP-05, WP-07 | P11 | bloqueado |
 | WP-09 | README, demo, post y autoescaneo final | `README.md`, `docs/evidence/`, `docs/post/` | WP-06, WP-07, WP-08 | P12 | bloqueado |
-| WP-10 | Release: paquete instalable, Powers vigente, README, workflow | `package.json`, `tsconfig.build.json`, `packages/cli/bin.mjs`, `packages/mcp/server.mjs`, `tests/e2e/`, `power/kiro-radar/mcp.json` | WP-02, WP-04 | K1-K4 (docs/reviews/PRODUCCION-2026-10-30.md) | en curso (K1 y K2 fusionados; K3 en revisión; falta K4) |
+| WP-10 | Release: paquete instalable, Powers vigente, README, workflow | `package.json`, `tsconfig.build.json`, `packages/cli/bin.mjs`, `packages/mcp/server.mjs`, `tests/e2e/`, `power/kiro-radar/mcp.json` | WP-02, WP-04 | K1-K4 (docs/reviews/PRODUCCION-2026-10-30.md) | en curso (K1, K2 y K3 fusionados; falta K4) |
 
 Con Kiro Free, WP-05 y WP-08 son opcionales y solo se abren si sobran créditos. WP-09 entonces depende solo de WP-06 y WP-07.
 

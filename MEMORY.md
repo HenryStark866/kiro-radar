@@ -4,10 +4,10 @@ Fuente de verdad del **estado**. Las reglas viven en `AGENTS.md`; el detalle del
 
 ## Estado actual
 
-- **Fase:** WP-10 (release a producción). K1 (paquete instalable) y K2 (Powers vigente y cierre del MCP) fusionados en `main`, junto con WP-01, WP-02 (core + CLI) y WP-04/06 (MCP + Power). 49/49 pruebas, autoescaneo 78/100.
+- **Fase:** WP-10 (release a producción). K1 (paquete instalable), K2 (Powers vigente y cierre del MCP) y K3 (README y metadatos) fusionados en `main`, junto con WP-01, WP-02 (core + CLI) y WP-04/06 (MCP + Power). 49/49 pruebas, autoescaneo 78/100.
 - **Repositorio:** https://github.com/HenryStark866/kiro-radar (público, rama `main`).
 - **Kiro:** sesión de henrytaborda57@gmail.com, plan Free. El 2026-12-30 iban 19,27 de 50 créditos. El contador se reinicia el 2027-01-01 (lo dice `/usage` en Kiro CLI).
-- **Siguiente paso:** fusionar K3 (rama `wp/WP-10-k3`, decide Henry) y luego K4 de `docs/reviews/PRODUCCION-2026-10-30.md`.
+- **Siguiente paso:** licencia (decide Henry) y K4 de `docs/reviews/PRODUCCION-2026-10-30.md`.
 - **Fecha límite del reto:** desconocida. Henry debe confirmarla.
 - **Canal de entrega:** desconocido. Henry debe confirmarlo.
 
@@ -73,3 +73,4 @@ Formato: `AAAA-MM-DD | agente | WP | qué pasó`. Solo agregar al final.
 - 2026-12-30 | Claude Code | WP-09 | Henry pidió en el chat una pieza cinematográfica para las historias. Publicada en Instagram y Facebook de CDH Maker (33,6 s). Fuentes en C:/dev/kiro-radar-historia, fuera del repo.
 - 2026-12-30 | Claude Code | WP-10 | Henry aprobó en el chat subir K2 y fusionarlo a main con el CI en verde. CI de la rama en verde en Linux.
 - 2026-12-30 | Claude Code | WP-10 | Henry ordenó en el chat lanzar K3. Kiro corrigió el README y los metadatos de npm. 49/49 y 5/5 pruebas, README seguido desde un clon nuevo. Revisión en docs/reviews/WP-10-K3-2026-12-30.md. Licencia y fusión pendientes de Henry.
+- 2026-12-30 | Claude Code | WP-10 | Henry aprobó en el chat subir K3 y fusionarlo a main con el CI en verde. CI de la rama: 49/49 en Linux.
