@@ -326,37 +326,266 @@ export class McpDimension implements Dimension {
 
 // ── 6. powers ────────────────────────────────────────────────────────────────
 
+/** Verifica si un plugin.json es válido y cuánto puntúa */
+function validatePluginJson(json: unknown): {
+  valid: boolean;
+  official: boolean;
+  warnings: string[];
+  evidence: string[];
+  nextAction: string;
+} {
+  const warnings: string[] = [];
+  const evidence: string[] = [];
+
+  // Must be an object
+  if (typeof json !== "object" || json === null || Array.isArray(json)) {
+    if (json !== null) warnings.push("plugin.json no es un objeto válido");
+    return { valid: false, official: false, warnings, evidence, nextAction: "Crear power/<nombre>/plugin.json con los campos básicos: name, version, description, author y keywords." };
+  }
+
+  const obj = json as Record<string, unknown>;
+  const name = obj["name"];
+  const version = obj["version"];
+  const description = obj["description"];
+  const author = obj["author"];
+  const keywords = obj["keywords"];
+  const $schema = obj["$schema"];
+
+  // Check basic fields
+  const hasName = typeof name === "string" && name.length > 0;
+  const hasVersion = typeof version === "string" && version.length > 0;
+  const hasDescription = typeof description === "string" && description.length > 0;
+
+  // Author can be string or object with name
+  let hasAuthor = false;
+  if (typeof author === "string" && author.length > 0) {
+    hasAuthor = true;
+  } else if (typeof author === "object" && author !== null) {
+    const authorName = (author as Record<string, unknown>)["name"];
+    if (typeof authorName === "string" && authorName.length > 0) {
+      hasAuthor = true;
+    }
+  }
+
+  // Keywords must be array with at least one non-empty string
+  let hasKeywords = false;
+  if (Array.isArray(keywords) && keywords.length > 0) {
+    hasKeywords = keywords.some(k => typeof k === "string" && k.length > 0);
+  }
+
+  const basic = hasName && hasVersion && hasDescription && hasAuthor && hasKeywords;
+
+  // Check official: $schema string non-empty, name kebab-case, version semver, author as object with name
+  if (basic) {
+    const nameClean = typeof name === "string" ? name.replace(/^['"]|['"]$/g, "") : "";
+    const isKebabCase = /^[a-z0-9]+(-[a-z0-9]+)*$/.test(nameClean);
+    // Simple semver check: X.Y.Z where X,Y,Z are non-negative integers
+    const isSemver = typeof version === "string" && /^\d+\.\d+\.\d+$/.test(version);
+    const authorObj = typeof author === "object" && author !== null && !Array.isArray(author);
+    const authorName = authorObj ? (author as Record<string, unknown>)["name"] : null;
+    const hasAuthorObjName = typeof authorName === "string" && authorName.length > 0;
+    const hasSchema = typeof $schema === "string" && $schema.length > 0;
+
+    // Official requires: $schema, kebab-case name, semver version, author object with name, and 3+ keywords
+    let has3Keywords = false;
+    if (Array.isArray(keywords)) {
+      const nonEmptyKeywords = keywords.filter(k => typeof k === "string" && k.length > 0);
+      has3Keywords = nonEmptyKeywords.length >= 3;
+    }
+
+    const official = hasSchema && isKebabCase && isSemver && authorObj && hasAuthorObjName && has3Keywords;
+    return { valid: basic, official, warnings, evidence, nextAction: "Completar plugin.json con $schema, author como objeto y 3+ keywords." };
+  }
+
+  return { valid: basic, official: false, warnings, evidence, nextAction: "Completar plugin.json con $schema, author como objeto y 3+ keywords." };
+}
+
+/** Verifica si un POWER.md tiene contenido real */
+function validatePowerMd(text: string | null): { hasContent: boolean; evidence: string } {
+  if (!text) return { hasContent: false, evidence: "" };
+  const hasContent = hasRealContent(text, 100);
+  return { hasContent, evidence: hasContent ? "POWER.md con contenido real" : "POWER.md sin contenido real" };
+}
+
+/** Verifica si hay un componente válido (SKILL.md o mcp.json) */
+function hasValidComponent(files: DimensionContext["files"], powerFolderName: string): {
+  component: boolean;
+  evidence: string;
+  nextAction: string;
+} {
+  // Buscar power/<nombre>/skills/<skill>/SKILL.md (5 segmentos exactos)
+  const skillFiles = files.filter(f => f.path.startsWith(`power/${powerFolderName}/skills/`) && f.path.endsWith("/SKILL.md"));
+  for (const f of skillFiles) {
+    const nameMatch = f.content?.match(/^name:\s*['"]?(.+?)['"]?\s*$/m);
+    const descMatch = f.content?.match(/^description:\s*['"]?(.+?)['"]?\s*$/m);
+    if (!nameMatch || !descMatch) continue;
+    const skillName = nameMatch[1].trim();
+    const skillDesc = descMatch[1].trim();
+    // El nombre debe coincidir con la carpeta de la SKILL (no con powerFolderName)
+    const skillFolder = f.path.split("/").slice(-2)[0]; // obtiene la carpeta inmediatamente antes de SKILL.md
+    if (skillName === skillFolder && skillDesc.length >= 40) {
+      return { component: true, evidence: `power/${powerFolderName}/skills/${skillFolder}/SKILL.md`, nextAction: "Componente SKILL.md válido." };
+    }
+  }
+
+  // Buscar power/<nombre>/mcp.json
+  const mcpFile = files.find(f => f.path === `power/${powerFolderName}/mcp.json`);
+  if (mcpFile && mcpFile.content) {
+    const data = tryJson(mcpFile.content) as Record<string, unknown> | null;
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      const servers = data["mcpServers"] as Record<string, unknown> | undefined;
+      if (servers && typeof servers === "object" && !Array.isArray(servers)) {
+        let hasValidServer = false;
+        for (const server of Object.values(servers)) {
+          if (typeof server !== "object" || server === null || Array.isArray(server)) continue;
+          const command = (server as Record<string, unknown>)["command"];
+          const url = (server as Record<string, unknown>)["url"];
+          if ((typeof command === "string" && command.length > 0) || (typeof url === "string" && url.length > 0)) {
+            hasValidServer = true;
+            break;
+          }
+        }
+        if (hasValidServer) {
+          return { component: true, evidence: `power/${powerFolderName}/mcp.json`, nextAction: "mcp.json válido con servidor." };
+        }
+      }
+    }
+  }
+
+  return { component: false, evidence: "", nextAction: "Agrega skills/<skill>/SKILL.md o mcp.json con servidor." };
+}
+
 export class PowersDimension implements Dimension {
   readonly name: DimensionName = "powers";
 
   score(ctx: DimensionContext): DimensionResult {
-    const powerFiles = filesUnder(ctx.files, "power/");
-    const readmeFiles = powerFiles.filter(f => f.path.endsWith("README.md") && hasRealContent(f.content!, 100));
-    const manifestFiles = powerFiles.filter(f => f.path.endsWith("package.json") && tryJson(f.content!));
-    const evidence: string[] = [];
+    // Group files by power folder (power/<name>/)
+    const powerFolders = new Map<string, DimensionContext["files"]>();
+    for (const f of ctx.files) {
+      if (f.path.startsWith("power/") && f.path.includes("/", 6)) {
+        const rest = f.path.slice(6); // remove "power/"
+        const slashIdx = rest.indexOf("/");
+        const folderName = slashIdx > 0 ? rest.slice(0, slashIdx) : rest;
+        if (!powerFolders.has(folderName)) {
+          powerFolders.set(folderName, []);
+        }
+        powerFolders.get(folderName)!.push(f);
+      }
+    }
 
-    for (const f of readmeFiles) evidence.push(f.path);
-    for (const f of manifestFiles) evidence.push(f.path);
+    // Evaluate each power folder and pick the best one (alphabetically on tie)
+    let bestScore = 0;
+    let bestFolder: string | null = null;
+    let bestEvidence: string[] = [];
+    let bestNextAction = "";
 
-    let sc = 0;
-    if (readmeFiles.length >= 1) sc = 4;
-    if (readmeFiles.length >= 1 && manifestFiles.length >= 1) sc = 7;
-    if (readmeFiles.length >= 1 && manifestFiles.length >= 1 && powerFiles.length >= 3) sc = 10;
+    const sortedFolders = [...powerFolders.keys()].sort();
 
-    const gain = 10 - sc;
+    for (const folderName of sortedFolders) {
+      const folderFiles = powerFolders.get(folderName)!;
+      const pluginJsonFile = folderFiles.find(f => f.path === `power/${folderName}/plugin.json`);
+      const powerMdFile = folderFiles.find(f => f.path === `power/${folderName}/POWER.md`);
+
+      let score = 0;
+      let evidence: string[] = [];
+      let nextAction = "";
+
+      // Check plugin.json
+      let pluginValid = false;
+      let pluginOfficial = false;
+      let componentValid = false;
+
+      if (pluginJsonFile && pluginJsonFile.content) {
+        const parsed = tryJson(pluginJsonFile.content);
+        const validation = validatePluginJson(parsed);
+        pluginValid = validation.valid;
+        pluginOfficial = validation.official;
+        evidence.push(...validation.evidence);
+        if (!pluginValid) {
+          nextAction = validation.nextAction;
+        }
+      } else if (!powerMdFile) {
+        // No plugin.json and no POWER.md = 0
+        nextAction = "Crear power/<nombre>/plugin.json con los campos básicos: name, version, description, author y keywords.";
+      }
+
+      // Check POWER.md if plugin.json not valid
+      let powerMdValid = false;
+      if (!pluginValid && powerMdFile && powerMdFile.content) {
+        const validation = validatePowerMd(powerMdFile.content);
+        if (validation.hasContent) {
+          powerMdValid = true;
+          evidence.push(`power/${folderName}/POWER.md`);
+        }
+      }
+
+      // Check component (SKILL.md or mcp.json)
+      const component = hasValidComponent(folderFiles, folderName);
+      componentValid = component.component;
+      if (componentValid) {
+        evidence.push(component.evidence);
+      }
+
+      // When pluginValid, add plugin.json path to evidence before component
+      if (pluginValid && pluginJsonFile) {
+        evidence.splice(evidence.indexOf(`power/${folderName}/plugin.json`) + 1, 0, `power/${folderName}/plugin.json`);
+      }
+
+      // Calculate score
+      if (pluginOfficial && componentValid) {
+        score = 10;
+        nextAction = "Power en excelente estado.";
+      } else if (pluginValid && componentValid) {
+        score = 8;
+        nextAction = "Completar plugin.json con $schema, name kebab-case, version semver, author como objeto y 3+ keywords.";
+      } else if (pluginValid || powerMdValid) {
+        score = 6;
+        nextAction = pluginValid
+          ? "Agregar skills/<skill>/SKILL.md o mcp.json al Power."
+          : "Crear plugin.json con los campos básicos y agregar un componente.";
+      } else {
+        score = 0;
+        nextAction = nextAction || "Sin manifiesto válido (plugin.json o POWER.md con contenido real).";
+      }
+
+      // Update best if better or same score but alphabetically first
+      if (score > bestScore || (score === bestScore && !bestFolder)) {
+        bestScore = score;
+        bestFolder = folderName;
+        bestEvidence = evidence;
+        bestNextAction = nextAction;
+      }
+    }
+
+    // Add warnings for invalid plugin.json
+    for (const folderName of sortedFolders) {
+      const folderFiles = powerFolders.get(folderName)!;
+      const pluginJsonFile = folderFiles.find(f => f.path === `power/${folderName}/plugin.json`);
+      if (pluginJsonFile && pluginJsonFile.content) {
+        const parsed = tryJson(pluginJsonFile.content);
+        const validation = validatePluginJson(parsed);
+        if (!validation.valid) {
+          ctx.warnings.push(`plugin.json inválido: power/${folderName}/plugin.json`);
+        }
+      }
+    }
+
+    const gain = 10 - bestScore;
     return {
       name: "powers",
-      score: sc,
-      evidence: evidence.length ? evidence : ["Sin carpeta power/ con contenido real"],
-      nextAction: sc < 4
-        ? "Crea power/<nombre>/README.md con descripción del Power instalable."
-        : sc < 10
-        ? "Agrega package.json al Power y más archivos de configuración."
-        : "Power en excelente estado.",
+      score: bestScore,
+      evidence: bestEvidence.length ? bestEvidence : ["Sin carpeta power/ con contenido real"],
+      nextAction: bestFolder
+        ? `${bestNextAction} (en power/${bestFolder}/)`
+        : "Crea power/<nombre>/ con plugin.json oficial (con $schema, author como objeto, 3+ keywords) y componente (skills/<skill>/SKILL.md o mcp.json).",
       nextMove: move("powers", gain,
-        sc < 4
-          ? `Crear power/<nombre>/README.md (+${gain}pts)`
-          : `Agregar package.json y configuración al Power (+${gain}pts)`),
+        bestScore < 6
+          ? `Crear power/<folder>/plugin.json con campos básicos (+${gain}pts)`
+          : bestScore < 8
+          ? `Agregar skills/<skill>/SKILL.md o mcp.json al Power (+${gain}pts)`
+          : bestScore < 10
+          ? `Completar plugin.json con $schema, name kebab-case, version semver, author como objeto y 3+ keywords (+${gain}pts)`
+          : "Powers en excelente estado."),
     };
   }
 }

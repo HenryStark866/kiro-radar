@@ -52,7 +52,7 @@ Código de salida `0` = OK, `2` = ruta no existe.
 | `hooks` | Hooks JSON v1 con triggers bloqueantes (`PreToolUse`, `UserPromptSubmit`, `PreTaskExec`) |
 | `skills` | Skills en `.kiro/skills/*/SKILL.md` con `name` y `description` reales |
 | `mcp` | Servidores en `.kiro/settings/mcp.json` con variables `${VAR}` en env |
-| `powers` | Power instalable en `power/` con README y package.json |
+| `powers` | Power instalable en `power/` con plugin.json oficial y componente (skills/ o mcp.json) |
 | `agents` | Perfiles en `.kiro/agents/` con `tools` sin comodín y `permissions.rules` |
 | `workflows` | Recetas en `.kiro/workflows/` con nodos `repeat` y `parallel` |
 | `protection` | `.kiroignore` con contenido y hooks bloqueantes activos |
