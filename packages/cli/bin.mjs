@@ -3,8 +3,8 @@
 // kiro-radar scan [ruta] [--json] [--badge out.svg]
 // Código de salida 0 = OK, 2 = ruta no existe.
 
-import { scanRepository } from "../core/src/index.ts";
-import { renderReport, renderBadge } from "./render.ts";
+import { scanRepository } from "../../dist/core/src/index.js";
+import { renderReport, renderBadge } from "../../dist/cli/render.js";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 

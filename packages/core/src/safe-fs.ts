@@ -5,6 +5,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { FileRecord } from "./types.ts";
+import type { Dirent } from "node:fs";
 
 export const MAX_FILE_SIZE = 1024 * 1024; // 1 MiB
 const MAX_DEPTH = 20;
@@ -70,18 +71,19 @@ export async function readAllFiles(
       return;
     }
 
-    let entries: Awaited<ReturnType<typeof fs.readdir>>;
+    let dirents: Dirent<string>[];
     try {
-      entries = await fs.readdir(dir, { withFileTypes: true });
+      const rawEntries = await fs.readdir(dir, { withFileTypes: true });
+      dirents = rawEntries as Dirent<string>[];
     } catch (err) {
       warnings.push(`Error al leer directorio: ${dir} — ${String(err)}`);
       return;
     }
 
     // Orden determinista: code units
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    dirents.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
-    for (const entry of entries) {
+    for (const entry of dirents) {
       if (fileCount >= MAX_FILES) break;
 
       const absPath = path.join(dir, entry.name);

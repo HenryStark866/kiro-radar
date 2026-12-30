@@ -7,7 +7,7 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import * as path from "node:path";
-import { scanRepository } from "../core/src/index.ts";
+import { scanRepository } from "../../dist/core/src/index.js";
 
 // ── constantes ───────────────────────────────────────────────────────────────
 
