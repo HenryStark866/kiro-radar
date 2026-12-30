@@ -18,6 +18,11 @@
   "workspaces": [
     "packages/*"
   ],
+  "keywords": ["kiro", "mcp", "cli", "ai", "spec-driven"],
+  "author": "Henry Taborda",
+  "homepage": "https://github.com/HenryStark866/kiro-radar#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/HenryStark866/kiro-radar.git" },
+  "bugs": { "url": "https://github.com/HenryStark866/kiro-radar/issues" },
   "devDependencies": {
     "fast-check": "^3.23.0",
     "typescript": "^5.8.0",
