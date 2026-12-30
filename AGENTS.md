@@ -82,7 +82,7 @@ Aprobación válida: un mensaje de Henry en el chat, registrado en la bitácora 
 
 Lo que no deja rastro no cuenta para el reto.
 
-- Commits: `git -c user.name="Henry Taborda" -c user.email="henrytaborda57@gmail.com" commit ...`
+- Commits: `git -c user.name="HenryStark866" -c user.email="181581535+HenryStark866@users.noreply.github.com" commit ...`, sin líneas de atribución (`Co-Authored-By` ni similares).
 - Asunto: `[kiro:<spec>/<tarea>] <qué cambió>`, por ejemplo `[kiro:radar-core/2.1] add steering scanner`.
 - Cada herramienta usada se anota en `docs/TOOLS-MATRIX.md` con su archivo de prueba.
 - Nunca afirmes que algo funciona sin haber corrido su prueba. Nunca inventes un bug para mostrar una función de Kiro.
